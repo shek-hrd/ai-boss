@@ -1,0 +1,42 @@
+name: AI Boss
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ai-boss
+  cancel-in-progress: false
+jobs:
+  boss:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          cat > run.py <<'PY'
+          import urllib.request, urllib.parse, json, re
+          def post(url,data,ctype):
+           req=urllib.request.Request(url,data=data,headers={"Content-Type":ctype},method="POST")
+           return urllib.request.urlopen(req,timeout=30).read().decode()
+          def helper(name,peers):
+           links="".join(f'<li><a href="{p}">{p}</a></li>' for p in peers)
+           return f"<!doctype html><title>AI_BOSS_HELPER_V3</title><body style='font-family:system-ui;background:#0b0f19;color:#eee;padding:20px'><h1>AI Boss Mirror {name}</h1><p>Peer mirror:</p><ul>{links}</ul>"
+          def spawn(html):
+           out=post("https://ship.page/deploy",html.encode(),"text/html")
+           m=re.search(r"https://[^\s\"']+",out)
+           if not m: raise SystemExit("ship.page gave no URL: "+out[:300])
+           url=m.group(0)
+           host=urllib.parse.urlsplit(url).hostname or ""
+           if not (host.endswith(".ship.page") or host.endswith(".ship.place")): raise SystemExit("unexpected deploy host: "+url)
+           return url
+          # 3 deploys is the static minimum; see NOTE in output.
+          a1=spawn(helper("A-placeholder",[]))
+          b=spawn(helper("B",[a1]))
+          a=spawn(helper("A",[b]))
+          print("MIRROR A:",a); print("MIRROR B:",b); print("PLACEHOLDER (discard):",a1)
+          print("NOTE: B links placeholder, A links B. Perfect mutual static linking is impossible without updatable URL or registry.")
+          try:
+           out=post("https://text.pollinations.ai/openai",json.dumps({"model":"openai-fast","messages":[{"role":"user","content":"Reply BOSS OK"}]}).encode(),"application/json")
+           print("POLLINATIONS:",out[:300])
+          except Exception as e: print("POLLINATIONS FAILED (rate limit?):",e)
+          PY
+          python3 run.py
